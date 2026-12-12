@@ -326,8 +326,58 @@ export function ticketVisit(order) {
   return { slot: order.slot, entryFrom: from, entryUntil: until };
 }
 
-/** Можно ли войти по билету сейчас: 'ok' | 'early' | 'late'. */
+/**
+ * Выпуск ваучеров (подарочных сертификатов): пачка оплаченных билетов без
+ * сеанса. Каждый — свой код, QR на него ведёт на страницу билета. Сумма 0:
+ * деньги уже получены на стороне того, кто купил сертификат.
+ *
+ * `validUntil` — дата `YYYY-MM-DD`, действует до конца этого дня по Бишкеку.
+ * Пусто — без срока.
+ */
+export function createVouchers({ count = 1, seats = 1, validUntil = null } = {}) {
+  const n = Number(count);
+  if (!Number.isInteger(n) || n < 1 || n > 500) {
+    throw httpError(400, 'bad_count', 'count — целое число от 1 до 500');
+  }
+  const s = Number(seats);
+  if (!Number.isInteger(s) || s < 1 || s > 50) {
+    throw httpError(400, 'bad_seats', 'seats — целое число от 1 до 50');
+  }
+
+  let until = null;
+  if (validUntil) {
+    const text = String(validUntil);
+    const ms = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T23:59:59+06:00`) : NaN;
+    if (!Number.isFinite(ms) || ms <= Date.now()) {
+      throw httpError(400, 'bad_valid_until', 'validUntil — дата YYYY-MM-DD в будущем');
+    }
+    until = ms;
+  }
+
+  const now = Date.now();
+  const items = JSON.stringify([{ tariff: 'voucher', qty: 1, price: 0 }]);
+  const rows = Array.from({ length: n }, () => ({
+    id: newOrderId(),
+    ticket_code: newTicketCode(),
+    seats: s,
+    items,
+    currency: CURRENCY,
+    valid_until: until,
+    now,
+  }));
+  orders.insertVouchers(rows);
+
+  return rows.map((row) => ({
+    code: row.ticket_code,
+    seats: s,
+    validUntil: until,
+    url: `${config.publicUrl}/ticket/${row.ticket_code}`,
+  }));
+}
+
+/** Можно ли войти по билету сейчас: 'ok' | 'early' | 'late' | 'expired'. */
 function entryTiming(order, now = Date.now()) {
+  if (order.valid_until && now > order.valid_until) return 'expired';
   if (!order.slot) return 'ok';
   const { from, until } = entryWindow(order.slot);
   if (now < from) return 'early';
@@ -344,6 +394,7 @@ function gateTicket(order) {
     entriesUsed: order.entries_used,
     remaining: order.seats - order.entries_used,
     paidAt: order.paid_at,
+    validUntil: order.valid_until ?? null,
     ...ticketVisit(order),
     timing: entryTiming(order),
   };
@@ -374,7 +425,8 @@ export function gateCheckIn(code, { count = 1 } = {}) {
   if (before?.status === 'paid') {
     const timing = entryTiming(before);
     if (timing !== 'ok') {
-      return { ok: false, reason: timing === 'early' ? 'too_early' : 'too_late', ticket: gateTicket(before) };
+      const reason = { early: 'too_early', late: 'too_late', expired: 'expired' }[timing];
+      return { ok: false, reason, ticket: gateTicket(before) };
     }
   }
 
@@ -408,6 +460,7 @@ export function publicOrder(order) {
     email: order.email,
     qrLink: order.status === 'pending' || order.status === 'processing' ? order.qr_link : null,
     expiresAt: order.expires_at,
+    validUntil: order.valid_until ?? null,
     ...ticketVisit(order),
     ticketCode: order.ticket_code ?? null,
     mailSent: Boolean(order.mail_sent_at),

@@ -144,6 +144,7 @@ const ru = {
       adult: 'Взрослый',
       reduced: 'Детский / студент',
       family: 'Семейный (2+2)',
+      voucher: 'Сертификат',
       test: 'Тест (1 сом)',
     },
 
@@ -417,6 +418,7 @@ const ky = {
       adult: 'Чоңдор',
       reduced: 'Балдар / студент',
       family: 'Үй-бүлөлүк (2+2)',
+      voucher: 'Сертификат',
       test: 'Тест (1 сом)',
     },
 
@@ -688,6 +690,7 @@ const en = {
       adult: 'Adult',
       reduced: 'Child / student',
       family: 'Family (2+2)',
+      voucher: 'Gift voucher',
       test: 'Test (1 som)',
     },
 

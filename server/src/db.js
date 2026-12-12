@@ -78,6 +78,15 @@ if (!orderColumns.includes('slot')) {
 db.exec('CREATE INDEX IF NOT EXISTS idx_orders_slot ON orders (slot, status)');
 
 /**
+ * Миграция: срок действия ваучера (подарочного сертификата). Ваучер — оплаченный
+ * заказ без сеанса, его выпускает админ пачкой (см. orders.createVouchers).
+ * `valid_until` = NULL у всех обычных билетов: срока у них нет.
+ */
+if (!orderColumns.includes('valid_until')) {
+  db.exec('ALTER TABLE orders ADD COLUMN valid_until INTEGER');
+}
+
+/**
  * Какие заказы держат места в сеансе: оплаченные и те, по которым ещё висит
  * QR. Неоплаченный QR занимает места до тех пор, пока фоновая сверка не
  * переведёт его в expired/cancelled/failed — иначе два человека могли бы
@@ -126,6 +135,14 @@ const stmts = {
     UPDATE orders SET status = 'paid', kicb_status = 2, ticket_code = @ticket_code,
                       paid_at = @now, last_checked_at = @now, updated_at = @now
     WHERE id = @id AND status <> 'paid'
+  `),
+  // Ваучер сразу оплачен и без письма: mail_sent_at заполнен, чтобы сверка не
+  // пыталась отправить его на пустой e-mail.
+  insertVoucher: db.prepare(`
+    INSERT INTO orders (id, created_at, updated_at, expires_at, status, kicb_status, amount, currency,
+                        seats, items, email, lang, ticket_code, paid_at, mail_sent_at, valid_until)
+    VALUES (@id, @now, @now, @now, 'paid', 2, 0, @currency,
+            @seats, @items, '', 'ru', @ticket_code, @now, @now, @valid_until)
   `),
   markMailSent: db.prepare('UPDATE orders SET mail_sent_at = ?, updated_at = ? WHERE id = ?'),
   bumpMailAttempts: db.prepare(
@@ -191,6 +208,10 @@ const reserveTx = db.transaction((order, capacity) => {
   return { ok: true, order: hydrate(stmts.byId.get(order.id)) };
 });
 
+const insertVouchersTx = db.transaction((rows) => {
+  for (const row of rows) stmts.insertVoucher.run(row);
+});
+
 export const orders = {
   insert(order) {
     stmts.insert.run({ slot: null, ...order, items: JSON.stringify(order.items) });
@@ -199,6 +220,11 @@ export const orders = {
 
   /** Записывает заказ на сеанс, если в нём хватает мест. */
   reserve: (order, capacity) => reserveTx(order, capacity),
+
+  /** Пачка ваучеров одной транзакцией: либо все выпущены, либо ни одного. */
+  insertVouchers(rows) {
+    insertVouchersTx(rows);
+  },
 
   setQrLink(id, qrLink, currency) {
     stmts.setQrLink.run({ id, qr_link: qrLink, currency, now: Date.now() });

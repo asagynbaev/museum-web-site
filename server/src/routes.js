@@ -8,6 +8,7 @@ import {
   cancelOrder,
   createOrder,
   createTestOrder,
+  createVouchers,
   gateCheckIn,
   gateLookup,
   publicOrder,
@@ -274,6 +275,18 @@ export async function registerRoutes(app) {
     const order = await createTestOrder({ amountSom, email, lang });
     req.log.info({ orderId: order.id, amount: order.amount }, 'тестовый заказ создан');
     return reply.code(201).send({ order: publicOrder(order) });
+  });
+
+  // Ваучеры под подарочные сертификаты: пачка оплаченных билетов без сеанса.
+  // Тело: { count: 1..500, seats: 1..50, validUntil: 'YYYY-MM-DD' | null }.
+  // Ответ — коды и ссылки; QR на сертификат печатается по `url`.
+  app.post('/api/admin/vouchers', async (req, reply) => {
+    if (!adminAllowed(req, reply)) return undefined;
+
+    const { count = 1, seats = 1, validUntil = null } = req.body || {};
+    const vouchers = createVouchers({ count, seats, validUntil });
+    req.log.info({ count: vouchers.length, seats: vouchers[0].seats }, 'выпущены ваучеры');
+    return reply.code(201).send({ vouchers });
   });
 
   // ── Турникет: отдельный токен, отдельные права от /admin ────────────────
