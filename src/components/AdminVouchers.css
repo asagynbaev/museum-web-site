@@ -1,89 +1,205 @@
-/* Раздел «Сертификаты» в админке. Классы ad-* (кнопки, ошибки, пустая строка) — из AdminPage.css. */
+/* Вкладка «Сертификаты». Палитра и базовые классы (ad-btn, ad-stat, ad-hint…)
+   — из AdminPage.css, здесь только то, чего там нет. */
 
-.av {
-  margin: 24px 0;
-  padding: 16px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 8px;
-}
+/* ── Выпуск ─────────────────────────────────────────────────────────────── */
 
-.av-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.av-title {
-  margin: 0;
-  font-size: 18px;
+.av-issue {
+  padding: 18px;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 3px;
 }
 
 .av-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 14px;
 }
 
-.av-form label {
+.av-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
+  gap: 6px;
 }
-
-.av-input {
-  padding: 6px 8px;
+.av-field span {
+  font-size: 0.78rem;
+  color: var(--fg);
+}
+.av-field input {
+  width: 100%;
+  padding: 10px 12px;
   font: inherit;
-  border: 1px solid rgba(0, 0, 0, 0.25);
-  border-radius: 4px;
-  width: 140px;
+  color: var(--fg);
+  background: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color-scheme: dark;
+}
+.av-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.av-field small {
+  min-height: 1.2em;
+  font-size: 0.7rem;
+  color: var(--fg-faint);
+}
+.av-form .ad-btn.primary {
+  margin-bottom: 1.7em; /* выравнивание по полям, а не по подсказкам под ними */
+  padding: 10px 22px;
+}
+.av-wide {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
+.av-confirm p {
+  margin: 0 0 10px;
+  line-height: 1.55;
+}
+.av-confirm b {
+  color: var(--accent-2);
+}
 .av-warn {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: #8a5a00;
+  font-size: 0.8rem;
+  color: var(--gold, #f2be67);
+}
+.av-done p {
+  color: #9fd6a6;
 }
 
-.av-actions {
+/* ── Пачки ──────────────────────────────────────────────────────────────── */
+
+.av-search {
+  max-width: 260px;
+}
+
+.av-found {
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+}
+
+.av-batches {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.av-batch {
+  padding: 14px 16px;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.av-batch.is-new {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.av-batch.is-expired {
+  opacity: 0.7;
+}
+
+.av-batch-main {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-bottom: 12px;
+}
+.av-batch h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  margin: 12px 0;
-}
-
-.av-table {
-  margin-top: 12px;
-  font-size: 13px;
-}
-
-.av-row {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr 1.2fr 1.2fr;
-  gap: 8px;
-  padding: 6px 0;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-}
-
-.av-row-head {
+  margin: 0 0 4px;
+  font-size: 1rem;
   font-weight: 600;
-  border-bottom-width: 2px;
+}
+.av-batch p {
+  margin: 0;
+  font-size: 0.8rem;
 }
 
-@media (max-width: 640px) {
-  .av-row {
-    grid-template-columns: 1fr 1fr;
+.av-tag {
+  padding: 2px 8px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--accent);
+  border-radius: 2px;
+}
+.av-tag.is-off {
+  color: #ffbca8;
+  background: rgba(255, 125, 90, 0.18);
+}
+
+.av-progress {
+  min-width: 200px;
+  font-size: 0.78rem;
+  color: var(--fg-dim);
+}
+.av-progress b {
+  color: var(--fg);
+}
+.av-progress > i {
+  display: block;
+  height: 4px;
+  margin-top: 6px;
+  overflow: hidden;
+  background: var(--line);
+  border-radius: 2px;
+}
+.av-progress > i > i {
+  display: block;
+  height: 100%;
+  background: var(--accent-2);
+}
+
+.av-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+.av-code {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: 0.76rem;
+  background: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+.av-code a {
+  font-family: var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--accent-2);
+}
+.av-code span {
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+.av-code.is-used span,
+.av-code.is-expired span {
+  color: var(--fg-faint);
+}
+.av-code.is-partly span {
+  color: var(--gold, #f2be67);
+}
+
+@media (max-width: 760px) {
+  .av-form {
+    grid-template-columns: 1fr;
   }
-  .av-row-head {
-    display: none;
+  .av-form .ad-btn.primary {
+    margin-bottom: 0;
   }
-  .av-input {
-    width: 100%;
-  }
-  .av-form label {
-    width: 100%;
+  .av-search {
+    max-width: none;
   }
 }

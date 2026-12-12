@@ -114,6 +114,8 @@ function adminOrder(order) {
     lastError: order.last_error,
     mailAttempts: order.mail_attempts,
     mailSentAt: order.mail_sent_at,
+    entriesUsed: order.entries_used,
+    isVoucher: order.items.some((i) => i.tariff === 'voucher'),
   };
 }
 
@@ -293,21 +295,28 @@ export async function registerRoutes(app) {
   // Все ваучеры для раздела «Сертификаты» в админке, новые сверху.
   app.get('/api/admin/vouchers', async (req, reply) => {
     if (!adminAllowed(req, reply)) return undefined;
-    return { vouchers: orders.vouchers(500).map(voucherView) };
+    return { vouchers: orders.vouchers().map(voucherView) };
   });
 
-  // Лист для печати: HTML с QR и кодами по переданным кодам (только ваучеры).
+  // Лист для печати: HTML с QR и кодами. Либо вся пачка (`batch` — время
+  // выпуска, ms), либо перечисленные коды (`codes` через запятую). Только ваучеры.
   app.get('/api/admin/vouchers/sheet', async (req, reply) => {
     if (!adminAllowed(req, reply)) return undefined;
 
-    const codes = String(req.query?.codes || '')
-      .split(',')
-      .map((c) => c.trim().toUpperCase())
-      .filter((c) => /^[A-Z0-9]{4,40}$/.test(c))
-      .slice(0, 500);
-    const found = codes
-      .map((c) => orders.byTicket(c))
-      .filter((o) => o && o.slot === null && o.items.some((i) => i.tariff === 'voucher'));
+    let found;
+    const batch = Number(req.query?.batch);
+    if (Number.isInteger(batch) && batch > 0) {
+      found = orders.voucherBatch(batch);
+    } else {
+      const codes = String(req.query?.codes || '')
+        .split(',')
+        .map((c) => c.trim().toUpperCase())
+        .filter((c) => /^[A-Z0-9]{4,40}$/.test(c))
+        .slice(0, 500);
+      found = codes
+        .map((c) => orders.byTicket(c))
+        .filter((o) => o && o.slot === null && o.items.some((i) => i.tariff === 'voucher'));
+    }
 
     const cards = [];
     for (const order of found) {

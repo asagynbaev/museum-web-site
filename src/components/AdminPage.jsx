@@ -1,309 +1,215 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-import { ApiError, api } from '../lib/api.js';
+import { api } from '../lib/api.js';
+import { OrdersTab } from './AdminOrders.jsx';
 import { VoucherBoard } from './AdminVouchers.jsx';
+import {
+  REFRESH_MS,
+  TOKEN_KEY,
+  errorText,
+  isUnauthorized,
+  money,
+  todayBishkek,
+} from './adminShared.js';
 import './AdminPage.css';
 
 /**
- * Служебная страница `/admin`: лента заказов и их статусы оплаты.
- * Интерфейс намеренно только на русском — это внутренний инструмент кассы,
- * а не часть сайта, и тащить его в три языка ни к чему.
+ * Служебная страница `/admin`. Три вкладки:
+ *  - «Обзор» — продажи за сегодня и загрузка сеансов;
+ *  - «Заказы» — все покупки на сайте, проверка оплаты, повторное письмо;
+ *  - «Сертификаты» — выпуск подарочных сертификатов и листы с QR.
+ * Вкладка живёт в адресе (#orders, #vouchers) — после обновления не слетает.
  *
+ * Интерфейс только на русском: это внутренний инструмент, а не часть сайта.
  * Пароль — ADMIN_TOKEN из server/.env. Держим его в sessionStorage: закрыл
  * вкладку — вход слетел.
  */
 
-const TOKEN_KEY = 'aim-admin-token';
-const REFRESH_MS = 10_000;
-
-const STATUSES = [
-  { id: '', label: 'Все' },
-  { id: 'pending', label: 'Ждут оплаты' },
-  { id: 'processing', label: 'В обработке' },
-  { id: 'paid', label: 'Оплачены' },
-  { id: 'failed', label: 'Отклонены' },
-  { id: 'expired', label: 'Просрочены' },
-  { id: 'cancelled', label: 'Отменены' },
+const TABS = [
+  { id: 'overview', label: 'Обзор', hint: 'Продажи сегодня и сеансы' },
+  { id: 'orders', label: 'Заказы', hint: 'Покупки билетов на сайте' },
+  { id: 'vouchers', label: 'Сертификаты', hint: 'Подарочные с QR' },
 ];
 
-const STATUS_LABEL = {
-  pending: 'ждёт оплаты',
-  processing: 'обрабатывается',
-  paid: 'оплачен',
-  failed: 'отклонён',
-  expired: 'просрочен',
-  cancelled: 'отменён',
+const tabFromHash = () => {
+  const id = window.location.hash.slice(1);
+  return TABS.some((t) => t.id === id) ? id : 'overview';
 };
-
-const TARIFF_LABEL = { adult: 'взрослый', reduced: 'льготный', family: 'семейный' };
-
-/** Сегодня по Бишкеку — касса работает по времени музея, а не браузера. */
-const todayBishkek = () => new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10);
-
-/** Сеанс коротко: «10.11 14:00». */
-const shortSlot = (slot) => `${slot.slice(8, 10)}.${slot.slice(5, 7)} ${slot.slice(11, 16)}`;
-
-const money = (v) => new Intl.NumberFormat('ru-RU').format(v);
-
-const when = (ms) =>
-  ms
-    ? new Intl.DateTimeFormat('ru-RU', {
-        day: '2-digit',
-        month: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(new Date(ms))
-    : '—';
 
 export function AdminPage() {
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || '');
   const [authed, setAuthed] = useState(false);
-  const [status, setStatus] = useState('');
-  const [query, setQuery] = useState('');
-  const [data, setData] = useState({ orders: [], stats: null });
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [syncing, setSyncing] = useState(null);
-  const [notice, setNotice] = useState(null);
+  const [checking, setChecking] = useState(() => Boolean(sessionStorage.getItem(TOKEN_KEY)));
+  const [loginError, setLoginError] = useState(null);
+  const [tab, setTab] = useState(tabFromHash);
 
-  // Фильтры меняются чаще, чем успевает отработать автообновление, — держим их
-  // в ref, чтобы таймер всегда читал свежие значения и не тянул за собой рестарт.
-  const filters = useRef({ status, query });
-  filters.current = { status, query };
-
-  const load = useCallback(
-    async (signal) => {
-      if (!token) return;
-      setLoading(true);
-      try {
-        const fresh = await api.admin.orders({
-          token,
-          status: filters.current.status,
-          q: filters.current.query,
-          signal,
-        });
-        setData(fresh);
-        setAuthed(true);
-        setError(null);
-      } catch (err) {
-        if (err.name === 'AbortError') return;
-        if (err instanceof ApiError && err.status === 401) {
-          setAuthed(false);
-          sessionStorage.removeItem(TOKEN_KEY);
-          setError('Неверный пароль');
-        } else {
-          setError(err instanceof ApiError ? err.message : 'Нет связи с сервером');
-        }
-      } finally {
-        setLoading(false);
-      }
-    },
-    [token]
-  );
-
-  // Первый заход и смена фильтров.
   useEffect(() => {
-    const ctrl = new AbortController();
-    load(ctrl.signal);
-    return () => ctrl.abort();
-  }, [load, status, query]);
+    const onHash = () => setTab(tabFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
-  // Автообновление: заказы живут минутами, десяти секунд достаточно.
+  const logout = useCallback((message = null) => {
+    sessionStorage.removeItem(TOKEN_KEY);
+    setToken('');
+    setAuthed(false);
+    setLoginError(message);
+  }, []);
+
+  const onUnauthorized = useCallback(() => logout('Пароль больше не подходит — войдите заново'), [logout]);
+
+  // Проверяем пароль одним лёгким запросом, прежде чем показывать вкладки.
   useEffect(() => {
-    if (!authed) return undefined;
-    const timer = setInterval(() => {
-      if (!document.hidden) load();
-    }, REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [authed, load]);
-
-  /** Обе кнопки строки устроены одинаково: дёрнуть ручку и вклеить ответ. */
-  const act = async (id, run, fallbackError) => {
-    setSyncing(id);
-    setNotice(null);
-    try {
-      const { order } = await run();
-      setData((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) => (o.id === order.id ? order : o)),
-      }));
-      return order;
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : fallbackError);
-      return null;
-    } finally {
-      setSyncing(null);
+    if (!token) {
+      setChecking(false);
+      return undefined;
     }
-  };
-
-  const syncOne = (id) => act(id, () => api.admin.sync(id, token), 'Не удалось спросить банк');
-
-  const resendOne = async (id) => {
-    const order = await act(id, () => api.admin.resend(id, token), 'Не удалось отправить письмо');
-    if (order) setNotice(`Письмо отправлено на ${order.email}`);
-  };
+    const ctrl = new AbortController();
+    setChecking(true);
+    api.admin
+      .orders({ token, limit: 1, signal: ctrl.signal })
+      .then(() => {
+        setAuthed(true);
+        setLoginError(null);
+        setChecking(false);
+      })
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+        if (isUnauthorized(err)) logout('Неверный пароль');
+        else setLoginError(errorText(err));
+        setChecking(false);
+      });
+    return () => ctrl.abort();
+  }, [token, logout]);
 
   if (!authed) {
     return (
       <Login
-        error={error}
+        checking={checking}
+        error={loginError}
         onSubmit={(value) => {
           sessionStorage.setItem(TOKEN_KEY, value);
-          setError(null);
+          setLoginError(null);
           setToken(value);
         }}
       />
     );
   }
 
-  const { orders, stats } = data;
-
   return (
     <main className="ad">
-      <header className="ad-head">
+      {/* Не <header>: у сайта глобальный стиль header { position: fixed } —
+          шапка админки прилипала к верху и наезжала на всё остальное. */}
+      <div className="ad-head">
         <div>
-          <div className="ad-eyebrow">AI Museum · касса</div>
-          <h1 className="ad-title">Заказы</h1>
+          <div className="ad-eyebrow">AI Museum</div>
+          <h1 className="ad-title">Админка</h1>
         </div>
-        <button
-          className="ad-btn"
-          type="button"
-          onClick={() => {
-            sessionStorage.removeItem(TOKEN_KEY);
-            setToken('');
-            setAuthed(false);
-          }}
-        >
-          Выйти
-        </button>
-      </header>
-
-      {stats && (
-        <div className="ad-stats">
-          <Stat label="Оплачено сегодня" value={`${stats.today.paid}`} />
-          <Stat label="Выручка сегодня" value={`${money(stats.today.amount)} сом`} />
-          <Stat label="Мест продано" value={`${stats.today.seats}`} />
-          <Stat label="Ждут оплаты" value={`${stats.byStatus.pending || 0}`} />
-          <Stat label="Всего оплачено" value={`${stats.byStatus.paid || 0}`} />
+        <div className="ad-head-actions">
+          <a className="ad-btn sm" href="/" target="_blank" rel="noopener noreferrer">
+            Открыть сайт
+          </a>
+          <button className="ad-btn sm" type="button" onClick={() => logout()}>
+            Выйти
+          </button>
         </div>
-      )}
-
-      <SlotBoard token={token} />
-
-      <VoucherBoard token={token} />
-
-      <div className="ad-controls">
-        <div className="ad-filters">
-          {STATUSES.map((s) => (
-            <button
-              key={s.id || 'all'}
-              type="button"
-              className={`ad-chip${status === s.id ? ' on' : ''}`}
-              onClick={() => setStatus(s.id)}
-              disabled={Boolean(query)}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-
-        <input
-          className="ad-search"
-          type="search"
-          placeholder="Номер заказа, код билета или почта"
-          value={query}
-          onChange={(e) => setQuery(e.target.value.trim())}
-        />
       </div>
 
-      {error && <div className="ad-error">{error}</div>}
-      {notice && <div className="ad-notice">{notice}</div>}
-
-      <div className="ad-table" role="table">
-        <div className="ad-row ad-row-head" role="row">
-          <span>Заказ</span>
-          <span>Создан</span>
-          <span>Состав</span>
-          <span>Сумма</span>
-          <span>Статус</span>
-          <span>Билет</span>
-          <span />
-        </div>
-
-        {orders.length === 0 && !loading && <div className="ad-empty">Заказов нет</div>}
-
-        {orders.map((o) => (
-          <div className="ad-row" role="row" key={o.id}>
-            <span className="ad-id" title={o.id}>
-              {o.id}
-              <em>{o.email}</em>
-            </span>
-            <span className="ad-dim">{when(o.createdAt)}</span>
-            <span className="ad-items">
-              {o.items.map((i) => `${TARIFF_LABEL[i.tariff] || i.tariff} × ${i.qty}`).join(', ')}
-              <em className="ad-dim">{o.slot ? `сеанс ${shortSlot(o.slot)}` : 'без сеанса'}</em>
-            </span>
-            <span className="ad-amount">{money(o.amount)} сом</span>
-            <span>
-              <b className={`ad-badge is-${o.status}`}>{STATUS_LABEL[o.status] || o.status}</b>
-              {o.lastError && (
-                <em className="ad-err" title={o.lastError}>
-                  {o.lastError}
-                </em>
-              )}
-            </span>
-            <span className="ad-ticket">
-              {o.ticketCode ? (
-                <>
-                  <a href={`/ticket/${o.ticketCode}`} target="_blank" rel="noopener noreferrer">
-                    {o.ticketCode}
-                  </a>
-                  <em className={o.mailSent ? 'ad-dim' : 'ad-err'}>
-                    {o.mailSent ? 'письмо ушло' : `письмо не ушло (попыток: ${o.mailAttempts})`}
-                  </em>
-                </>
-              ) : (
-                <span className="ad-dim">—</span>
-              )}
-            </span>
-            <span className="ad-actions">
-              <button
-                className="ad-btn sm"
-                type="button"
-                onClick={() => syncOne(o.id)}
-                disabled={syncing === o.id}
-              >
-                {syncing === o.id ? '…' : 'Спросить банк'}
-              </button>
-              {o.status === 'paid' && (
-                <button
-                  className="ad-btn sm"
-                  type="button"
-                  onClick={() => resendOne(o.id)}
-                  disabled={syncing === o.id}
-                  title="Отправить письмо с билетом ещё раз"
-                >
-                  Письмо
-                </button>
-              )}
-            </span>
-          </div>
+      <nav className="ad-tabs" aria-label="Разделы админки">
+        {TABS.map((t) => (
+          <a
+            key={t.id}
+            href={`#${t.id}`}
+            className={`ad-tab${tab === t.id ? ' on' : ''}`}
+            aria-current={tab === t.id ? 'page' : undefined}
+          >
+            <b>{t.label}</b>
+            <small>{t.hint}</small>
+          </a>
         ))}
-      </div>
+      </nav>
 
-      <footer className="ad-foot">
-        Обновляется само раз в 10 секунд{loading ? ' · обновляю…' : ''}. Статус приходит из KICB:
-        сервер опрашивает банк, вебхуков у него нет.
-      </footer>
+      {tab === 'overview' && <Overview token={token} onUnauthorized={onUnauthorized} />}
+      {tab === 'orders' && <OrdersTab token={token} onUnauthorized={onUnauthorized} />}
+      {tab === 'vouchers' && <VoucherBoard token={token} onUnauthorized={onUnauthorized} />}
     </main>
+  );
+}
+
+/* ── Обзор ─────────────────────────────────────────────────────────────── */
+
+function Overview({ token, onUnauthorized }) {
+  const [stats, setStats] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const load = () =>
+      api.admin
+        .orders({ token, limit: 1, signal: ctrl.signal })
+        .then((r) => {
+          setStats(r.stats);
+          setError(null);
+        })
+        .catch((err) => {
+          if (err.name === 'AbortError') return;
+          if (isUnauthorized(err)) onUnauthorized();
+          else setError(errorText(err));
+        });
+
+    load();
+    const timer = setInterval(() => {
+      if (!document.hidden) load();
+    }, REFRESH_MS);
+    return () => {
+      clearInterval(timer);
+      ctrl.abort();
+    };
+  }, [token, onUnauthorized]);
+
+  const waiting = stats ? (stats.byStatus.pending || 0) + (stats.byStatus.processing || 0) : 0;
+
+  return (
+    <>
+      <section className="ad-section">
+        <div className="ad-section-head">
+          <h2>Сегодня</h2>
+          <p className="ad-hint">Только покупки на сайте, с полуночи. Сертификаты сюда не входят.</p>
+        </div>
+
+        {error && <div className="ad-error">{error}</div>}
+
+        <div className="ad-stats">
+          <Stat label="Оплачено заказов" value={stats ? stats.today.paid : '…'} />
+          <Stat label="Выручка" value={stats ? `${money(stats.today.amount)} сом` : '…'} />
+          <Stat
+            label="Продано билетов"
+            value={stats ? stats.today.seats : '…'}
+            hint="человек по оплаченным заказам"
+          />
+          <Stat
+            label="Ждут оплаты сейчас"
+            value={stats ? waiting : '…'}
+            hint="QR открыт, денег пока нет"
+          />
+          <Stat
+            label="Оплачено за всё время"
+            value={stats ? stats.byStatus.paid || 0 : '…'}
+            hint="заказов"
+          />
+        </div>
+      </section>
+
+      <SlotBoard token={token} onUnauthorized={onUnauthorized} />
+    </>
   );
 }
 
 /**
  * Загрузка сеансов дня: сколько мест оплачено, сколько держат неоплаченные QR
- * и сколько человек уже прошло турникет. Обновляется вместе с лентой.
+ * и сколько человек уже прошло турникет.
  */
-function SlotBoard({ token }) {
+function SlotBoard({ token, onUnauthorized }) {
   const [date, setDate] = useState(todayBishkek);
   const [slots, setSlots] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -318,7 +224,9 @@ function SlotBoard({ token }) {
           setFailed(false);
         })
         .catch((err) => {
-          if (err.name !== 'AbortError') setFailed(true);
+          if (err.name === 'AbortError') return;
+          if (isUnauthorized(err)) onUnauthorized();
+          else setFailed(true);
         });
 
     load();
@@ -329,13 +237,28 @@ function SlotBoard({ token }) {
       clearInterval(timer);
       ctrl.abort();
     };
-  }, [token, date]);
+  }, [token, date, onUnauthorized]);
 
   return (
-    <section className="ad-slots">
-      <div className="ad-slots-head">
+    <section className="ad-section">
+      <div className="ad-section-head">
         <h2>Сеансы</h2>
-        <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+        <label className="ad-date">
+          <span>День</span>
+          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+        </label>
+      </div>
+      <p className="ad-hint">
+        Вход по сеансам каждый час. Число — сколько мест занято из всех.
+      </p>
+      <div className="ad-legend" aria-hidden="true">
+        <span>
+          <i className="paid" /> оплачено
+        </span>
+        <span>
+          <i className="held" /> ждут оплаты (места держатся несколько минут)
+        </span>
+        <span>«вошли» — сколько человек уже прошли турникет</span>
       </div>
 
       {failed && <div className="ad-error">Не удалось загрузить сеансы</div>}
@@ -349,7 +272,7 @@ function SlotBoard({ token }) {
               <div className={`ad-slot is-${x.status}`} key={x.slot}>
                 <b>{x.time}</b>
                 <span className="ad-slot-count">
-                  {taken} / {x.capacity}
+                  {taken} <small>из {x.capacity}</small>
                 </span>
                 <span className="ad-slot-bar" aria-hidden="true">
                   <i style={{ width: `${Math.min(100, (x.paid / x.capacity) * 100)}%` }} />
@@ -360,7 +283,7 @@ function SlotBoard({ token }) {
                 </span>
                 <em>
                   оплачено {x.paid}
-                  {x.held > 0 ? ` · ждут ${x.held}` : ''} · прошли {x.entered}
+                  {x.held > 0 ? ` · ждут ${x.held}` : ''} · вошли {x.entered}
                 </em>
               </div>
             );
@@ -371,16 +294,19 @@ function SlotBoard({ token }) {
   );
 }
 
-function Stat({ label, value }) {
+function Stat({ label, value, hint }) {
   return (
     <div className="ad-stat">
       <span>{label}</span>
       <b>{value}</b>
+      {hint && <small>{hint}</small>}
     </div>
   );
 }
 
-function Login({ error, onSubmit }) {
+/* ── Вход ──────────────────────────────────────────────────────────────── */
+
+function Login({ checking, error, onSubmit }) {
   const [value, setValue] = useState('');
 
   return (
@@ -392,8 +318,8 @@ function Login({ error, onSubmit }) {
           if (value.trim()) onSubmit(value.trim());
         }}
       >
-        <div className="ad-eyebrow">AI Museum · касса</div>
-        <h1 className="ad-title">Вход</h1>
+        <div className="ad-eyebrow">AI Museum</div>
+        <h1 className="ad-title">Вход в админку</h1>
         <label className="ad-field">
           <span>Пароль</span>
           <input
@@ -401,12 +327,12 @@ function Login({ error, onSubmit }) {
             autoComplete="current-password"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            autoFocus
+            disabled={checking}
           />
         </label>
         {error && <div className="ad-error">{error}</div>}
-        <button className="ad-btn wide" type="submit">
-          Войти
+        <button className="ad-btn wide" type="submit" disabled={checking}>
+          {checking ? 'Проверяю…' : 'Войти'}
         </button>
       </form>
     </main>

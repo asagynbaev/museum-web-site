@@ -97,11 +97,13 @@ export const api = {
         body: { count, seats, validUntil: validUntil || null },
       }).then((r) => r.vouchers),
 
-    voucherSheet: async ({ token, codes }) => {
-      const query = encodeURIComponent(codes.join(','));
+    voucherSheet: async ({ token, batch, codes = [] }) => {
+      const query = batch
+        ? `batch=${encodeURIComponent(batch)}`
+        : `codes=${encodeURIComponent(codes.join(','))}`;
       let res;
       try {
-        res = await fetch(`${BASE}/api/admin/vouchers/sheet?codes=${query}`, {
+        res = await fetch(`${BASE}/api/admin/vouchers/sheet?${query}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
       } catch {

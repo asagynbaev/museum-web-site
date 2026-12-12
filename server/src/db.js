@@ -94,6 +94,9 @@ if (!orderColumns.includes('valid_until')) {
  */
 const HOLDING = "('paid','pending','processing')";
 
+/** Ваучер (подарочный сертификат) узнаём по тарифу в корзине. */
+const IS_VOUCHER = `(items LIKE '%"tariff":"voucher"%')`;
+
 const stmts = {
   insert: db.prepare(`
     INSERT INTO orders (id, created_at, updated_at, expires_at, status, amount, currency,
@@ -173,13 +176,21 @@ const stmts = {
   // Ваучеры: оплаченные заказы без сеанса с тарифом voucher (см. orders.createVouchers).
   vouchers: db.prepare(`
     SELECT * FROM orders
-    WHERE slot IS NULL AND items LIKE '%"tariff":"voucher"%'
+    WHERE slot IS NULL AND ${IS_VOUCHER}
     ORDER BY created_at DESC
     LIMIT @limit
   `),
+  // Пачка — все ваучеры одного выпуска: у них общий created_at (см. createVouchers).
+  voucherBatch: db.prepare(`
+    SELECT * FROM orders
+    WHERE slot IS NULL AND ${IS_VOUCHER} AND created_at = ?
+    ORDER BY ticket_code
+  `),
+  // Лента заказов и сводка — без ваучеров: это не продажи, они бы раздули
+  // «оплачено сегодня» нулевыми заказами. Ваучеры живут в своём разделе.
   recentOrders: db.prepare(`
     SELECT * FROM orders
-    WHERE (@status IS NULL OR status = @status)
+    WHERE (@status IS NULL OR status = @status) AND NOT ${IS_VOUCHER}
     ORDER BY created_at DESC
     LIMIT @limit
   `),
@@ -189,10 +200,12 @@ const stmts = {
     ORDER BY created_at DESC
     LIMIT @limit
   `),
-  statusCounts: db.prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status'),
+  statusCounts: db.prepare(
+    `SELECT status, COUNT(*) AS n FROM orders WHERE NOT ${IS_VOUCHER} GROUP BY status`
+  ),
   paidSince: db.prepare(`
     SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount, COALESCE(SUM(seats), 0) AS seats
-    FROM orders WHERE status = 'paid' AND paid_at >= ?
+    FROM orders WHERE status = 'paid' AND paid_at >= ? AND NOT ${IS_VOUCHER}
   `),
 };
 
@@ -304,8 +317,13 @@ export const orders = {
   },
 
   /** Ваучеры для админки, новые сверху. */
-  vouchers(limit = 500) {
+  vouchers(limit = 5000) {
     return stmts.vouchers.all({ limit }).map(hydrate);
+  },
+
+  /** Все ваучеры одной пачки (по времени выпуска). */
+  voucherBatch(createdAt) {
+    return stmts.voucherBatch.all(createdAt).map(hydrate);
   },
 
   /** Лента для админки: последние заказы, при желании только одного статуса. */

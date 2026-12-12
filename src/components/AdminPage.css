@@ -371,6 +371,167 @@
   color: var(--fg-faint);
 }
 
+/* ── Шапка, вкладки, секции ─────────────────────────────────────────────── */
+
+.ad-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+a.ad-btn {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.ad-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 20px 0 6px;
+}
+.ad-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  color: var(--fg-dim);
+  text-decoration: none;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  transition: color 0.2s, border-color 0.2s;
+}
+.ad-tab b {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+.ad-tab small {
+  font-size: 0.72rem;
+}
+.ad-tab:hover {
+  border-color: var(--fg-faint);
+}
+.ad-tab.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.ad-tab.on b {
+  color: var(--accent-2);
+}
+
+.ad-section {
+  margin: 26px 0 0;
+}
+.ad-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 8px;
+}
+.ad-section-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+/* Подсказка под заголовком — отдельной строкой (max-width иначе даёт ей
+   уместиться рядом с заголовком). */
+.ad-section-head .ad-hint {
+  flex: 1 0 100%;
+  max-width: none;
+  margin: 0;
+}
+.ad-hint {
+  max-width: 760px;
+  margin: 0 0 12px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--fg-dim);
+}
+
+.ad-stat small {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.7rem;
+  color: var(--fg-faint);
+}
+
+.ad-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--fg-dim);
+}
+.ad-date input {
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--fg);
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color-scheme: dark;
+}
+
+.ad-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0 0 12px;
+  font-size: 0.74rem;
+  color: var(--fg-dim);
+}
+.ad-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  border-radius: 2px;
+}
+.ad-legend i.paid {
+  background: var(--accent-2);
+}
+.ad-legend i.held {
+  background: var(--gold, #f2be67);
+}
+.ad-slot-count small {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--fg-dim);
+}
+
+.ad-btn.primary {
+  color: var(--ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.ad-btn.primary:hover:not(:disabled) {
+  color: var(--ink);
+  filter: brightness(1.08);
+}
+
+/* Строка заказа: первая ячейка — почта крупно, под ней дата и номер. */
+.ad-email {
+  display: block;
+  font-weight: 600;
+  word-break: break-all;
+}
+.ad-cell-main em,
+.ad-row > span > em {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  font-style: normal;
+}
+.ad-line {
+  display: block;
+}
+
 /* ── Вход ───────────────────────────────────────────────────────────────── */
 
 .ad-login {
@@ -421,7 +582,35 @@
   .ad-row-head {
     display: none;
   }
-  .ad-id {
+  .ad-id,
+  .ad-cell-main,
+  .ad-row .ad-actions {
     grid-column: 1 / -1;
+  }
+  /* Без шапки таблицы подписываем каждую ячейку сами. */
+  .ad-row:not(.ad-row-head) > [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--fg-faint);
+  }
+  .ad-row:not(.ad-row-head) > .ad-cell-main::before,
+  .ad-row:not(.ad-row-head) > .ad-actions::before {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .ad-tabs {
+    grid-template-columns: 1fr;
+  }
+  .ad-tab {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 10px;
   }
 }
