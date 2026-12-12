@@ -10,6 +10,7 @@ import {
   createTestOrder,
   createVouchers,
   gateCheckIn,
+  voucherView,
   gateLookup,
   publicOrder,
   resendTicket,
@@ -287,6 +288,58 @@ export async function registerRoutes(app) {
     const vouchers = createVouchers({ count, seats, validUntil });
     req.log.info({ count: vouchers.length, seats: vouchers[0].seats }, 'выпущены ваучеры');
     return reply.code(201).send({ vouchers });
+  });
+
+  // Все ваучеры для раздела «Сертификаты» в админке, новые сверху.
+  app.get('/api/admin/vouchers', async (req, reply) => {
+    if (!adminAllowed(req, reply)) return undefined;
+    return { vouchers: orders.vouchers(500).map(voucherView) };
+  });
+
+  // Лист для печати: HTML с QR и кодами по переданным кодам (только ваучеры).
+  app.get('/api/admin/vouchers/sheet', async (req, reply) => {
+    if (!adminAllowed(req, reply)) return undefined;
+
+    const codes = String(req.query?.codes || '')
+      .split(',')
+      .map((c) => c.trim().toUpperCase())
+      .filter((c) => /^[A-Z0-9]{4,40}$/.test(c))
+      .slice(0, 500);
+    const found = codes
+      .map((c) => orders.byTicket(c))
+      .filter((o) => o && o.slot === null && o.items.some((i) => i.tariff === 'voucher'));
+
+    const cards = [];
+    for (const order of found) {
+      const v = voucherView(order);
+      const svg = await QRCode.toString(v.url, { type: 'svg', margin: 1, width: 180 });
+      const until = v.validUntil
+        ? new Date(v.validUntil + 6 * 3600_000).toISOString().slice(0, 10)
+        : 'без срока';
+      cards.push(
+        `<div class="card"><div class="qr">${svg}</div><div class="code">${v.code}</div>` +
+          `<div class="meta">Сертификат · ${v.seats} ${v.seats === 1 ? 'вход' : 'входа'} · до ${until}</div></div>`
+      );
+    }
+
+    const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Сертификаты AI Museum</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:16px;color:#111}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.card{border:1px dashed #999;padding:10px;text-align:center;break-inside:avoid}
+.qr svg{width:180px;height:180px}
+.code{font:600 15px monospace;letter-spacing:1px;margin-top:4px}
+.meta{font-size:11px;color:#555}
+@media print{body{margin:8mm}.grid{gap:6mm}}
+</style></head><body>
+<h1 style="font-size:18px">Сертификаты на посещение (${found.length} шт.)</h1>
+<div class="grid">${cards.join('')}</div></body></html>`;
+
+    return reply
+      .type('text/html; charset=utf-8')
+      .header('content-disposition', 'attachment; filename="vouchers-sheet.html"')
+      .send(html);
   });
 
   // ── Турникет: отдельный токен, отдельные права от /admin ────────────────

@@ -170,6 +170,13 @@ const stmts = {
   `),
 
   // ── Админка ─────────────────────────────────────────────────────────────
+  // Ваучеры: оплаченные заказы без сеанса с тарифом voucher (см. orders.createVouchers).
+  vouchers: db.prepare(`
+    SELECT * FROM orders
+    WHERE slot IS NULL AND items LIKE '%"tariff":"voucher"%'
+    ORDER BY created_at DESC
+    LIMIT @limit
+  `),
   recentOrders: db.prepare(`
     SELECT * FROM orders
     WHERE (@status IS NULL OR status = @status)
@@ -294,6 +301,11 @@ export const orders = {
       now: Date.now(),
     });
     return res.changes === 1;
+  },
+
+  /** Ваучеры для админки, новые сверху. */
+  vouchers(limit = 500) {
+    return stmts.vouchers.all({ limit }).map(hydrate);
   },
 
   /** Лента для админки: последние заказы, при желании только одного статуса. */

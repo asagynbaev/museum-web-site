@@ -85,5 +85,30 @@ export const api = {
     sync: (id, token) => request(`/admin/orders/${id}/sync`, { method: 'POST', token }),
 
     resend: (id, token) => request(`/admin/orders/${id}/resend`, { method: 'POST', token }),
+
+    /** Сертификаты: список, выпуск пачки и лист для печати (HTML, отдаётся файлом). */
+    vouchers: ({ token, signal }) =>
+      request('/admin/vouchers', { token, signal }).then((r) => r.vouchers),
+
+    issueVouchers: ({ token, count, seats, validUntil }) =>
+      request('/admin/vouchers', {
+        method: 'POST',
+        token,
+        body: { count, seats, validUntil: validUntil || null },
+      }).then((r) => r.vouchers),
+
+    voucherSheet: async ({ token, codes }) => {
+      const query = encodeURIComponent(codes.join(','));
+      let res;
+      try {
+        res = await fetch(`${BASE}/api/admin/vouchers/sheet?codes=${query}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch {
+        throw new ApiError('network', { code: 'network' });
+      }
+      if (!res.ok) throw new ApiError(`HTTP ${res.status}`, { status: res.status });
+      return res.blob();
+    },
   },
 };

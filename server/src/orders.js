@@ -375,6 +375,19 @@ export function createVouchers({ count = 1, seats = 1, validUntil = null } = {})
   }));
 }
 
+/** Ваучер для админки: код, ссылка, сколько входов осталось, срок. */
+export function voucherView(order) {
+  return {
+    code: order.ticket_code,
+    seats: order.seats,
+    entriesUsed: order.entries_used,
+    remaining: order.seats - order.entries_used,
+    validUntil: order.valid_until ?? null,
+    createdAt: order.created_at,
+    url: `${config.publicUrl}/ticket/${order.ticket_code}`,
+  };
+}
+
 /** Можно ли войти по билету сейчас: 'ok' | 'early' | 'late' | 'expired'. */
 function entryTiming(order, now = Date.now()) {
   if (order.valid_until && now > order.valid_until) return 'expired';

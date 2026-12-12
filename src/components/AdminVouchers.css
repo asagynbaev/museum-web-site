@@ -1,0 +1,89 @@
+/* Раздел «Сертификаты» в админке. Классы ad-* (кнопки, ошибки, пустая строка) — из AdminPage.css. */
+
+.av {
+  margin: 24px 0;
+  padding: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+}
+
+.av-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.av-title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.av-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.av-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.av-input {
+  padding: 6px 8px;
+  font: inherit;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 4px;
+  width: 140px;
+}
+
+.av-warn {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #8a5a00;
+}
+
+.av-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.av-table {
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.av-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1.2fr 1.2fr;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.av-row-head {
+  font-weight: 600;
+  border-bottom-width: 2px;
+}
+
+@media (max-width: 640px) {
+  .av-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .av-row-head {
+    display: none;
+  }
+  .av-input {
+    width: 100%;
+  }
+  .av-form label {
+    width: 100%;
+  }
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError, api } from '../lib/api.js';
+import { VoucherBoard } from './AdminVouchers.jsx';
 import './AdminPage.css';
 
 /**
@@ -188,6 +189,8 @@ export function AdminPage() {
       )}
 
       <SlotBoard token={token} />
+
+      <VoucherBoard token={token} />
 
       <div className="ad-controls">
         <div className="ad-filters">
